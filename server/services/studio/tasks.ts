@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto'
 import { createError } from 'h3'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
-import { tools, type Proposal } from '../../../shared/contracts/studio'
-import { database, transaction } from '../db'
-import { hold, price, settle } from '../accounts'
-import { mode, plan, provider } from '../ai'
-import { asset, check } from './common'
+import { tools, type Proposal } from '../../../shared/contracts/studio.js'
+import { database, transaction } from '../db.js'
+import { hold, price, settle } from '../accounts/index.js'
+import { mode, plan, provider } from '../ai/index.js'
+import { asset, check } from './common.js'
 
 const Chat = z.object({
   prompt: z.string().trim().min(1).max(1800),

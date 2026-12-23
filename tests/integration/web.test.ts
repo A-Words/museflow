@@ -22,7 +22,7 @@ describe('Nuxt SSR and Nitro HTTP', async () => {
   it('renders the page on the server without exposing private configuration', async () => {
     const html = await $fetch<string>('/')
     expect(html).toContain('MuseFlow')
-    expect(html).toContain('Web 进程：ok')
+    expect(html).toContain('正在连接 MuseFlow')
     expect(html).not.toContain('MF04_PRIVATE_SENTINEL')
     expect(html).not.toContain('databaseUrl')
   })

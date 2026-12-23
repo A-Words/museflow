@@ -1,17 +1,18 @@
-import { database, transaction } from '../db'
-import { generate, mode, provider, deleteVoice } from '../ai'
-import { price } from '../accounts'
-import { finish, inputs, record } from './tasks'
-import { save, erase, loadFile } from './storage'
-import type { Proposal } from '../../../shared/contracts/studio'
+import { database, transaction } from '../db.js'
+import { generate, mode, provider, deleteVoice } from '../ai/index.js'
+import { price } from '../accounts/index.js'
+import { finish, inputs, record } from './tasks.js'
+import { save, erase, loadFile } from './storage.js'
+import type { Proposal } from '../../../shared/contracts/studio.js'
 
-async function claim() {
+async function claim(taskId?: string) {
   return transaction(async (c) => {
     // A lost heartbeat permits polling an existing job, never blind re-submission.
     const task = (await c.query(`select t.*,a.provider_request_id from generation_tasks t
+      join credit_reservations r on r.task_id=t.id and r.state='held'
       left join task_attempts a on a.task_id=t.id and a.attempt_no=1
-      where t.source_mode=$1 and (t.status='queued' or (t.status='running' and t.updated_at<now()-interval '2 minutes'))
-      order by t.created_at limit 1 for update of t skip locked`, [mode])).rows[0]
+      where t.source_mode=$1 and ($2::uuid is null or t.id=$2) and (t.status='queued' or (t.status='running' and t.updated_at<now()-interval '2 minutes'))
+      order by t.created_at limit 1 for update of t skip locked`, [mode, taskId])).rows[0]
     if (!task) return
     const { id, owner_id: owner, tool_name: tool } = task
     const input: Proposal = task.input_snapshot
@@ -35,8 +36,8 @@ async function claim() {
   })
 }
 
-export async function executeNext() {
-  const task = await claim()
+export async function executeNext(taskId?: string) {
+  const task = await claim(taskId)
   if (!task) return
   const { id, owner, input, refs: { source, voice }, version } = task
   const pool = database().pool

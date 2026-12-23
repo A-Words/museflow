@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg'
-import { createDatabase } from '../database/index'
+import { createDatabase } from '../database/index.js'
 
 let shared: ReturnType<typeof createDatabase> | undefined
 export function database() {

@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { check } from './common'
+import { check } from './common.js'
 
 function path(key: string) {
   check(/^[a-f0-9-]{36}$/.test(key), '文件标识无效')

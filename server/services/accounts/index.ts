@@ -3,12 +3,12 @@ import { betterAuth } from 'better-auth'
 import { APIError } from 'better-auth/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { fromNodeHeaders } from 'better-auth/node'
-import { authSchema } from '../../database/schema'
-import { database } from '../db'
-import { initialize, problem } from './credits'
+import { authSchema } from '../../database/schema.js'
+import { database } from '../db.js'
+import { initialize, problem } from './credits.js'
 
-export { wallet, price, prices, hold, settle } from './credits'
-export { adminAction, adminState } from './admin'
+export { wallet, price, prices, hold, settle } from './credits.js'
+export { adminAction, adminState } from './admin.js'
 
 function createAuth() {
   const secret = process.env.BETTER_AUTH_SECRET

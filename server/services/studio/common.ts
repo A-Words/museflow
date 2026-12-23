@@ -1,6 +1,6 @@
 import { createError, getHeader, setHeader, type H3Event } from 'h3'
 import type { PoolClient } from 'pg'
-import { current } from '../accounts'
+import { current } from '../accounts/index.js'
 
 export function check(value: unknown, message: string, statusCode = 400): asserts value {
   if (!value) throw createError({ statusCode, data: { message }, message })

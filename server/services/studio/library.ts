@@ -1,4 +1,4 @@
-import type { Asset } from '../../../shared/contracts/studio'
+import type { Asset } from '../../../shared/contracts/studio.js'
 
 export const collection = [
   ['雨停之后', '民谣', '原声吉他与口琴，写一首关于小镇雨夜的歌'],
