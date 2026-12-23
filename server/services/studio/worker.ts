@@ -1,0 +1,95 @@
+import { database, transaction } from '../db'
+import { generate, mode, provider, deleteVoice } from '../ai'
+import { price } from '../accounts'
+import { finish, inputs, record } from './tasks'
+import { save, erase, loadFile } from './storage'
+import type { Proposal } from '../../../shared/contracts/studio'
+
+async function claim() {
+  return transaction(async (c) => {
+    // A lost heartbeat permits polling an existing job, never blind re-submission.
+    const task = (await c.query(`select t.*,a.provider_request_id from generation_tasks t
+      left join task_attempts a on a.task_id=t.id and a.attempt_no=1
+      where t.source_mode=$1 and (t.status='queued' or (t.status='running' and t.updated_at<now()-interval '2 minutes'))
+      order by t.created_at limit 1 for update of t skip locked`, [mode])).rows[0]
+    if (!task) return
+    const { id, owner_id: owner, tool_name: tool } = task
+    const input: Proposal = task.input_snapshot
+    if (task.status === 'running' && !task.provider_request_id && mode === 'real') {
+      await finish(c, id, 'unknown', 'DISPATCH_UNCONFIRMED')
+      return
+    }
+    const active = (await c.query("select id from users where id=$1 and status='active'", [owner])).rowCount
+    const refs = await inputs(c, owner, input).catch((e) => {
+      if (!e.statusCode) throw e
+    })
+    if (!active || !refs || !(await price(c, tool)).enabled || task.provider_snapshot.name !== provider(tool)) {
+      await finish(c, id, 'cancelled', 'PERMISSION_CHANGED')
+      return
+    }
+    const version = (await c.query("update generation_tasks set status='running',version=version+1,updated_at=now() where id=$1 returning version", [id])).rows[0].version
+    await c.query(`insert into task_attempts(task_id,attempt_no,dispatch_phase,provider_request_key)
+      values($1,1,'dispatching',$2) on conflict(task_id,attempt_no) do nothing`, [id, id])
+    await record(c, id, task.status, 'running')
+    return { id, owner, input, refs, version, job: task.provider_request_id }
+  })
+}
+
+export async function executeNext() {
+  const task = await claim()
+  if (!task) return
+  const { id, owner, input, refs: { source, voice }, version } = task
+  const pool = database().pool
+  const heartbeat = setInterval(() => {
+    pool.query("update generation_tasks set updated_at=now() where id=$1 and status='running' and version=$2", [id, version]).catch(() => {})
+  }, 20000)
+  let file: string | undefined
+  let remote: string | undefined
+  try {
+    const result = await generate({
+      ...input, voice, lyrics: source?.text_content, mime: source?.mime_type,
+      audio: source?.storage_key ? await loadFile(source.storage_key) : undefined,
+    }, async (job) => {
+      await transaction(async (c) => {
+        await c.query("update task_attempts set provider_request_id=$2,dispatch_phase='accepted' where task_id=$1", [id, job])
+        if (input.tool === 'voice.clone') await c.query('update voice_permissions set external_id=$2 where task_id=$1', [id, job])
+      })
+    }, task.job || undefined)
+    remote = result.voice
+    if (result.audio) file = await save(result.audio)
+    if (!file && !result.text) throw new Error('Missing result')
+    const delivered = await transaction(async (c) => {
+      const active = (await c.query("select id from generation_tasks where id=$1 and status='running' and version=$2 for update", [id, version])).rowCount
+      if (!active) return false
+      await inputs(c, owner, input)
+      const kind = remote ? 'voice' : result.text ? 'lyrics' : 'audio'
+      const tags = [input.style || input.prompt.match(/民谣|国风|爵士|电子|流行|摇滚/)?.[0] || '原创', input.tool]
+      await c.query(`insert into assets(owner_id,task_id,output_slot,kind,title,storage_key,text_content,mime_type,bytes,tags,source_mode,parent_asset_id,status)
+        values($1,$2,'primary',$3,$4,$5,$6,$7,$8,$9,$10,$11,'ready')`,
+      [owner, id, kind, input.title, file, result.text, result.mime, result.audio?.length, JSON.stringify(tags), mode, input.voiceId || input.sourceId])
+      if (remote) await c.query('update voice_permissions set external_id=$2 where task_id=$1', [id, remote])
+      await finish(c, id, 'succeeded')
+      return true
+    })
+    if (delivered) {
+      file = undefined
+      remote = undefined
+    }
+  }
+  catch (error) {
+    const unknown = (error as { unknownOutcome?: boolean }).unknownOutcome
+    await transaction(async (c) => {
+      if ((await c.query('select id from generation_tasks where id=$1 and version=$2 for update', [id, version])).rowCount) {
+        await finish(c, id, unknown ? 'unknown' : 'failed', unknown ? 'PROVIDER_UNKNOWN' : 'GENERATION_FAILED')
+      }
+    })
+  }
+  finally {
+    clearInterval(heartbeat)
+    if (file) await erase(file)
+    if (remote) await deleteVoice(remote).catch(async () => {
+      await pool.query('update voice_permissions set external_id=$2,revoked_at=now() where task_id=$1', [id, remote])
+    })
+  }
+}
+
