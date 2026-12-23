@@ -3,6 +3,8 @@ export default defineNuxtConfig({
   modules: ['@nuxt/ui', '@nuxt/eslint'],
   css: ['~/assets/css/main.css'],
   devtools: { enabled: false },
+  // Local checks regenerate .nuxt while Vite is running. No client route rules depend on this manifest.
+  $development: { experimental: { appManifest: false } },
   nitro: { preset: 'node-server' },
   typescript: { strict: true },
   runtimeConfig: {

@@ -9,7 +9,7 @@ import {
   resolveSnapshotRoute,
   selectProviderForNewRequest,
   snapshotProvider,
-} from '../../../shared/contracts/provider/routing.js'
+} from './contracts/routing.js'
 import {
   capabilityMismatchFixtures,
   musicLiteConfig,
@@ -28,8 +28,8 @@ import {
   textStructuredInputFixture,
   textStructuredRequirements,
   ttsHdConfig,
-} from '../../../shared/contracts/provider/fixtures.js'
-import type { ProviderConfig, ProviderDefault } from '../../../shared/contracts/provider/common.js'
+} from './contracts/fixtures.js'
+import type { ProviderConfig, ProviderDefault } from './contracts/common.js'
 
 const withTextDefault = (configId: string): ProviderDefault[] =>
   providerDefaultFixtures.map(entry => (entry.kind === 'text' ? { kind: 'text', providerConfigId: configId, version: 1 } : entry))

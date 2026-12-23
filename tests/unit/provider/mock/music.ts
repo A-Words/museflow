@@ -1,54 +1,46 @@
-import type { ProviderConfig, ProviderError } from '../../../../shared/contracts/provider/common.js'
+import type { ProviderConfig, ProviderError } from '../contracts/common.js'
+import type {
+  MusicCancelResult,
+  MusicQueryResult,
+  MusicSubmitResult,
+} from '../contracts/music.js'
 import {
-  speechCancelResultSchema,
-  speechQueryResultSchema,
-  speechSynthesizeResultSchema,
-} from '../../../../shared/contracts/provider/speech.js'
-import type { SpeechProviderPort } from '../../../../shared/contracts/provider/ports.js'
+  musicCancelResultSchema,
+  musicQueryResultSchema,
+  musicSubmitResultSchema,
+} from '../contracts/music.js'
+import type { MusicProviderPort } from '../contracts/ports.js'
 import {
   checkAllCapabilities,
-  deriveSpeechRequirements,
+  deriveMusicRequirements,
   providerError,
-  voiceKindOf,
-} from '../../../../shared/contracts/provider/routing.js'
+} from '../contracts/routing.js'
 import { mockAudioArtifact } from './media.js'
 import { createMockScript, type MockScript } from './script.js'
 
-// Speech mock. The voice reference decides the required voice kind ('cloned:' prefixes a
-// cloned profile), which the shared requirement set already carries, so the quote path and
-// this port check the same requirement. A configuration without the async mode refuses an
-// asynchronous script step instead of returning an accepted request it could never complete.
-//
-// The port only knows the requests it issued itself. Anything else is reported as `unknown`
-// instead of being answered with a placeholder voice.
+// Music mock. Submission is asynchronous for every music configuration in this project, so
+// an accepted result carries a vendor request id and is never reported as success. The lite
+// configuration declares no query and no cancel ability, and the mock answers those calls
+// with an explicit refusal instead of inventing a status.
 
-export function createMockSpeechPort(
+export function createMockMusicPort(
   config: ProviderConfig,
   script: MockScript = createMockScript(),
-): SpeechProviderPort {
-  // Voice metadata confirmed at submit time is recalled for query and cancel, so a delivered
-  // artifact can be checked against the confirmed request instead of a guessed voice. The vendor
-  // request id is recorded as well, so a query or cancel has to address the request with the id
-  // it was accepted with instead of any id that carries the same request key.
+): MusicProviderPort {
+  // Parameters confirmed at submit time are recalled for query and cancel, so a delivered
+  // result keeps the values of the original request instead of falling back to defaults. The
+  // vendor request id is recorded as well, so a query or cancel has to address the request with
+  // the id it was accepted with instead of any id that carries the same request key.
   const issued = new Map<
     string,
-    {
-      requestId?: string
-      voiceRef: string
-      voiceKind: 'preset' | 'cloned'
-      language: string
-      format?: string
-      characters: number
-    }
+    { requestId?: string; durationSeconds?: number; format?: string; language?: string }
   >()
   const querySupported = config.capabilities.supports.query
   const cancelSupported = config.capabilities.supports.cancel
   const asyncSupported = config.capabilities.modes.includes('async')
   if (config.sourceMode !== 'mock') {
-    throw new Error(`createMockSpeechPort only accepts mock configurations, received ${config.providerKey}`)
+    throw new Error(`createMockMusicPort only accepts mock configurations, received ${config.providerKey}`)
   }
-
-  const observedAtOf = (): string => script.now()
 
   function refused(error: ProviderError, requestKey: string, observedAt: string, requestId?: string) {
     return {
@@ -61,41 +53,15 @@ export function createMockSpeechPort(
     }
   }
 
-  function accepted(requestKey: string, observedAt: string, requestId: string) {
-    return {
-      outcome: 'accepted' as const,
-      requestKey,
-      requestId,
-      providerStatus: 'queued' as const,
-      estimatedSeconds: 15,
-      sourceMode: config.sourceMode,
-      observedAt,
-    }
-  }
-
-  function canceled(requestKey: string, observedAt: string, requestId?: string) {
-    return {
-      outcome: 'canceled' as const,
-      requestKey,
-      ...(requestId ? { requestId } : {}),
-      sourceMode: config.sourceMode,
-      observedAt,
-    }
-  }
-
   function completed(input: {
     requestKey: string
     observedAt: string
     requestId?: string
-    voiceRef: string
-    voiceKind: 'preset' | 'cloned'
-    language: string
+    durationSeconds?: number
     format?: string
-    characters: number
+    language?: string
   }) {
-    // Rough duration model for the mock: enough to look plausible in a demo, and never
-    // presented as measured audio metadata.
-    const durationMs = Math.max(1_000, Math.round(input.characters * 80))
+    const durationMs = input.durationSeconds ? input.durationSeconds * 1_000 : 3_000
     return {
       outcome: 'completed' as const,
       requestKey: input.requestKey,
@@ -109,14 +75,34 @@ export function createMockSpeechPort(
           durationMs,
         }),
       ],
-      voiceRef: input.voiceRef,
-      voiceKind: input.voiceKind,
-      language: input.language,
-      ...(input.format ? { format: input.format } : {}),
       durationMs,
-      usage: { characters: input.characters, audioMs: durationMs },
+      ...(input.format ? { format: input.format } : {}),
+      ...(input.language ? { language: input.language } : {}),
+      usage: { audioMs: durationMs },
       sourceMode: config.sourceMode,
       observedAt: input.observedAt,
+    }
+  }
+
+  function accepted(requestKey: string, observedAt: string, requestId: string) {
+    return {
+      outcome: 'accepted' as const,
+      requestKey,
+      requestId,
+      providerStatus: 'running' as const,
+      estimatedSeconds: 120,
+      sourceMode: config.sourceMode,
+      observedAt,
+    }
+  }
+
+  function canceled(requestKey: string, observedAt: string, requestId?: string) {
+    return {
+      outcome: 'canceled' as const,
+      requestKey,
+      ...(requestId ? { requestId } : {}),
+      sourceMode: config.sourceMode,
+      observedAt,
     }
   }
 
@@ -145,44 +131,39 @@ export function createMockSpeechPort(
     sourceMode: config.sourceMode,
     capabilities: () => config.capabilities,
 
-    async synthesize(input) {
-      script.calls.push({ operation: 'synthesize', requestKey: input.requestKey })
+    async submit(input): Promise<MusicSubmitResult> {
+      script.calls.push({ operation: 'submit', requestKey: input.requestKey })
       await script.wait()
-      const observedAt = observedAtOf()
-      const voiceKind = voiceKindOf(input.voiceRef)
-      // deriveSpeechRequirements already derives voiceKind from the voice reference, so the
-      // port and the quote path check exactly the same requirement set.
-      const check = checkAllCapabilities(config.capabilities, deriveSpeechRequirements(input))
-      if (!check.ok) return speechSynthesizeResultSchema.parse(refused(check.error, input.requestKey, observedAt))
+      const observedAt = script.now()
+      const check = checkAllCapabilities(config.capabilities, deriveMusicRequirements(input))
+      if (!check.ok) return musicSubmitResultSchema.parse(refused(check.error, input.requestKey, observedAt))
 
-      const step = script.next('synthesize')
+      const step = script.next('submit')
       switch (step.outcome) {
         case 'completed':
           issued.set(input.requestKey, {
-            voiceRef: input.voiceRef,
-            voiceKind,
-            language: input.language,
+            durationSeconds: input.durationSeconds,
             format: input.format,
-            characters: input.text.length,
+            language: input.language,
           })
-          return speechSynthesizeResultSchema.parse(
+          return musicSubmitResultSchema.parse(
             completed({
               requestKey: input.requestKey,
               observedAt,
-              voiceRef: input.voiceRef,
-              voiceKind,
-              language: input.language,
+              durationSeconds: input.durationSeconds,
               format: input.format,
-              characters: input.text.length,
+              language: input.language,
             }),
           )
         case 'accepted': {
+          // A synchronous-only configuration cannot hand back an accepted request: nothing in
+          // the contract would let the caller complete or query it.
           if (!asyncSupported) {
-            return speechSynthesizeResultSchema.parse(
+            return musicSubmitResultSchema.parse(
               refused(
                 providerError(
                   'UNSUPPORTED_CAPABILITY',
-                  `Configuration ${config.providerKey} cannot accept an asynchronous synthesis`,
+                  `Configuration ${config.providerKey} cannot accept an asynchronous submission`,
                 ),
                 input.requestKey,
                 observedAt,
@@ -192,31 +173,27 @@ export function createMockSpeechPort(
           const requestId = `mock-request-${input.requestKey}`
           issued.set(input.requestKey, {
             requestId,
-            voiceRef: input.voiceRef,
-            voiceKind,
-            language: input.language,
+            durationSeconds: input.durationSeconds,
             format: input.format,
-            characters: input.text.length,
+            language: input.language,
           })
-          return speechSynthesizeResultSchema.parse(accepted(input.requestKey, observedAt, requestId))
+          return musicSubmitResultSchema.parse(accepted(input.requestKey, observedAt, requestId))
         }
         case 'rejected':
-          return speechSynthesizeResultSchema.parse(
-            refused(providerError(step.code, step.message), input.requestKey, observedAt),
-          )
+          return musicSubmitResultSchema.parse(refused(providerError(step.code, step.message), input.requestKey, observedAt))
         case 'unknown':
-          return speechSynthesizeResultSchema.parse(
+          return musicSubmitResultSchema.parse(
             unknownResult(
               step.reason,
-              step.message ?? 'The synthesis result is unknown; query the original request instead of resubmitting',
+              step.message ?? 'The submission result is unknown; query the original request instead of resubmitting',
               input.requestKey,
               observedAt,
             ),
           )
         case 'canceled':
-          return speechSynthesizeResultSchema.parse(
+          return musicSubmitResultSchema.parse(
             refused(
-              providerError('INTERNAL_ERROR', 'A synthesis cannot come back as canceled'),
+              providerError('INTERNAL_ERROR', 'A submission cannot come back as canceled'),
               input.requestKey,
               observedAt,
             ),
@@ -224,12 +201,12 @@ export function createMockSpeechPort(
       }
     },
 
-    async query(input) {
+    async query(input): Promise<MusicQueryResult> {
       script.calls.push({ operation: 'query', requestKey: input.requestKey, requestId: input.requestId })
       await script.wait()
-      const observedAt = observedAtOf()
+      const observedAt = script.now()
       if (!querySupported) {
-        return speechQueryResultSchema.parse(
+        return musicQueryResultSchema.parse(
           refused(
             providerError('UNSUPPORTED_CAPABILITY', `Configuration ${config.providerKey} cannot query a request`),
             input.requestKey,
@@ -245,7 +222,7 @@ export function createMockSpeechPort(
         (step.outcome === 'completed' || step.outcome === 'accepted' || step.outcome === 'canceled') &&
         (!recalled || recalled.requestId !== input.requestId)
       ) {
-        return speechQueryResultSchema.parse(
+        return musicQueryResultSchema.parse(
           unknownResult(
             'query-unavailable',
             'The mock port cannot confirm this request id; the original status cannot be confirmed',
@@ -258,29 +235,27 @@ export function createMockSpeechPort(
       switch (step.outcome) {
         case 'completed': {
           if (!recalled) throw new Error('A completed query must have an issued request')
-          return speechQueryResultSchema.parse(
+          return musicQueryResultSchema.parse(
             completed({
               requestKey: input.requestKey,
               requestId: input.requestId,
               observedAt,
-              voiceRef: recalled.voiceRef,
-              voiceKind: recalled.voiceKind,
-              language: recalled.language,
+              durationSeconds: recalled.durationSeconds,
               format: recalled.format,
-              characters: recalled.characters,
+              language: recalled.language,
             }),
           )
         }
         case 'accepted':
-          return speechQueryResultSchema.parse(accepted(input.requestKey, observedAt, input.requestId))
+          return musicQueryResultSchema.parse(accepted(input.requestKey, observedAt, input.requestId))
         case 'canceled':
-          return speechQueryResultSchema.parse(canceled(input.requestKey, observedAt, input.requestId))
+          return musicQueryResultSchema.parse(canceled(input.requestKey, observedAt, input.requestId))
         case 'rejected':
-          return speechQueryResultSchema.parse(
+          return musicQueryResultSchema.parse(
             refused(providerError(step.code, step.message), input.requestKey, observedAt, input.requestId),
           )
         case 'unknown':
-          return speechQueryResultSchema.parse(
+          return musicQueryResultSchema.parse(
             unknownResult(
               step.reason,
               step.message ?? 'The original request could not be confirmed',
@@ -292,12 +267,12 @@ export function createMockSpeechPort(
       }
     },
 
-    async cancel(input) {
+    async cancel(input): Promise<MusicCancelResult> {
       script.calls.push({ operation: 'cancel', requestKey: input.requestKey, requestId: input.requestId })
       await script.wait()
-      const observedAt = observedAtOf()
+      const observedAt = script.now()
       if (!cancelSupported) {
-        return speechCancelResultSchema.parse(
+        return musicCancelResultSchema.parse(
           refused(
             providerError(
               'CANCEL_NOT_SUPPORTED',
@@ -315,11 +290,11 @@ export function createMockSpeechPort(
         case 'canceled': {
           const recalled = issued.get(input.requestKey)
           if (!recalled || recalled.requestId !== input.requestId) {
-            return speechCancelResultSchema.parse(
+            return musicCancelResultSchema.parse(
               unknownResult('query-unavailable', 'The mock port cannot confirm this request id; the cancellation cannot be confirmed', input.requestKey, observedAt, input.requestId),
             )
           }
-          return speechCancelResultSchema.parse(canceled(input.requestKey, observedAt, input.requestId))
+          return musicCancelResultSchema.parse(canceled(input.requestKey, observedAt, input.requestId))
         }
         case 'completed': {
           const recalled = issued.get(input.requestKey)
@@ -327,7 +302,7 @@ export function createMockSpeechPort(
             // The cancellation cannot be confirmed for a request this port never accepted or for
             // a different vendor id, and the original request may still be running, so it stays
             // unknown.
-            return speechCancelResultSchema.parse(
+            return musicCancelResultSchema.parse(
               unknownResult(
                 'query-unavailable',
                 'The mock port cannot confirm this request id; the cancellation cannot be confirmed',
@@ -337,25 +312,23 @@ export function createMockSpeechPort(
               ),
             )
           }
-          return speechCancelResultSchema.parse(
+          return musicCancelResultSchema.parse(
             completed({
               requestKey: input.requestKey,
               requestId: input.requestId,
               observedAt,
-              voiceRef: recalled.voiceRef,
-              voiceKind: recalled.voiceKind,
-              language: recalled.language,
+              durationSeconds: recalled.durationSeconds,
               format: recalled.format,
-              characters: recalled.characters,
+              language: recalled.language,
             }),
           )
         }
         case 'rejected':
-          return speechCancelResultSchema.parse(
+          return musicCancelResultSchema.parse(
             refused(providerError(step.code, step.message), input.requestKey, observedAt, input.requestId),
           )
         case 'unknown':
-          return speechCancelResultSchema.parse(
+          return musicCancelResultSchema.parse(
             unknownResult(
               step.reason,
               step.message ?? 'The cancellation could not be confirmed; the original request keeps running',
@@ -365,7 +338,7 @@ export function createMockSpeechPort(
             ),
           )
         case 'accepted':
-          return speechCancelResultSchema.parse(
+          return musicCancelResultSchema.parse(
             refused(
               providerError('INTERNAL_ERROR', 'A cancel request cannot come back as accepted'),
               input.requestKey,

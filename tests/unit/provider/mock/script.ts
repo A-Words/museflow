@@ -1,4 +1,4 @@
-import type { ProviderErrorCode, UnknownReason } from '../../../../shared/contracts/provider/common.js'
+import type { ProviderErrorCode, UnknownReason } from '../contracts/common.js'
 
 // A programmable mock script drives every sample outcome: success, explicit failure and an
 // unknown external result. The same mechanism covers repeated or out-of-order callbacks,

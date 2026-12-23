@@ -195,3 +195,22 @@ export const auditLogs = pgTable('audit_logs', {
   targetType: varchar('target_type', { length: 80 }).notNull(), targetId: text('target_id').notNull(), reason: text('reason'),
   changeSummary: jsonb('change_summary').notNull(), requestId: text('request_id').notNull(), createdAt: createdAt(),
 }, t => [index('audit_logs_target_idx').on(t.targetType, t.targetId, t.createdAt)])
+
+export const studioSettings = pgTable('studio_settings', {
+  key: text('key').primaryKey(),
+  value: integer('value').notNull(),
+})
+
+export const favorites = pgTable('favorites', {
+  owner: text('owner').notNull().references(() => user.id),
+  item: text('item').notNull(),
+  createdAt: createdAt(),
+}, t => [unique().on(t.owner, t.item)])
+
+export const voicePermissions = pgTable('voice_permissions', {
+  taskId: uuid('task_id').primaryKey().references(() => generationTasks.id),
+  sourceId: uuid('source_id').notNull().references(() => assets.id),
+  externalId: text('external_id'),
+  revokedAt: time('revoked_at'),
+  createdAt: createdAt(),
+})

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { ProviderConfig } from '../../../shared/contracts/provider/common.js'
+import type { ProviderConfig } from './contracts/common.js'
 import type {
   MusicProviderPort,
   ProviderPort,
   SpeechProviderPort,
   TextProviderPort,
-} from '../../../shared/contracts/provider/ports.js'
-import { classifyProviderFailure, deriveTextRequirements, snapshotProvider } from '../../../shared/contracts/provider/routing.js'
+} from './contracts/ports.js'
+import { classifyProviderFailure, deriveTextRequirements, snapshotProvider } from './contracts/routing.js'
 import {
   musicLiteConfig,
   musicStudioConfig,
@@ -23,14 +23,14 @@ import {
   textStreamInputFixture,
   ttsBasicConfig,
   ttsHdConfig,
-} from '../../../shared/contracts/provider/fixtures.js'
-import { createMockProviderRegistry, type MockProviderRegistryOptions } from '../../../server/services/providers/registry.js'
+} from './contracts/fixtures.js'
+import { createMockProviderRegistry, type MockProviderRegistryOptions } from './registry.js'
 import {
   createMockMusicPort,
   createMockScript,
   createMockSpeechPort,
   createMockTextPort,
-} from '../../../server/services/providers/mock/index.js'
+} from './mock/index.js'
 
 // Samples for the contract review: success, explicit failure and an unknown external result,
 // plus the two controlled configurations per kind. These tests prove the ports behave as the

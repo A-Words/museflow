@@ -1,4 +1,4 @@
-import type { ProviderArtifact, ProviderConfig } from '../../../../shared/contracts/provider/common.js'
+import type { ProviderArtifact, ProviderConfig } from '../contracts/common.js'
 
 // Media helpers for the mock adapters. Every value here is deliberately fake and obviously
 // so: a fixed checksum, a reserved `.invalid` host, and a fixed byte size. A real adapter
