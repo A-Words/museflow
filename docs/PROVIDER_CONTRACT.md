@@ -1,17 +1,14 @@
-# Provider 端口契约
+# MF-03 供应商契约测试样例
 
-> **当前实现** 原有契约样例保留用于兼容测试。工作区运行时使用 [AI 适配器](../server/services/ai/index.ts)，配置见 [联调说明](AI_SETUP.md)。 运行和验收以[交付说明](STUDIO.md)为准。下文保留原设计基线与评审记录。
-
-状态：契约与 Mock 样例已实现，真实适配器尚未接入。本文细化 [接口契约](API_CONTRACT.md#provider-内部契约) 的 Provider 章节，作为 MF-03 的交付物；文中所有样例均为 Mock，不表示任何商业供应商已验证。
+以下契约用于隔离测试能力选择、路由和异常恢复。它们仅位于测试目录，不参与工作区请求，也不再写入演示数据库。实际调用链见 [AI 适配器](../server/services/ai/index.ts)与[配置说明](AI_SETUP.md)。
 
 | 交付位置 | 内容 |
 | --- | --- |
-| `shared/contracts/provider/` | 运行时 Zod schema、类型、能力校验、配置版本、路由与重试规则、两套可控配置样例 |
-| `server/services/providers/mock/` | 三个端口的 Mock 适配器与可编程脚本（成功/失败/未知） |
-| `server/services/providers/registry.ts` | 适配器注册表：按当前默认选择、按快照路由，每个配置版本复用同一端口实例（端口保留在途请求状态） |
+| `tests/unit/provider/contracts/` | 运行时 Zod schema、类型、能力校验、配置版本、路由与重试规则、两套可控配置样例 |
+| `tests/unit/provider/mock/` | 三个端口的 Mock 适配器与可编程脚本（成功/失败/未知） |
+| `tests/unit/provider/registry.ts` | 适配器注册表：按当前默认选择、按快照路由，每个配置版本复用同一端口实例（端口保留在途请求状态） |
 | `tests/unit/provider/` | 契约、能力与切换样例的单元测试 |
 
-本项不实现任务服务、报价、账本、存储归档和真实网络调用；这些由 MF-05/07/08/11/12/13 完成。Mock 通过不等于真实适配器验收。
 
 ## 三类端口与调用模式
 
@@ -115,7 +112,7 @@
 
 ## 两套可控配置与能力不匹配样例
 
-每种 kind 提供两套可控配置（`shared/contracts/provider/fixtures.ts`），用于切换默认与能力校验评审：
+每种 kind 提供两套可控配置（`tests/unit/provider/contracts/fixtures.ts`），用于切换默认与能力校验评审：
 
 | kind | 配置 | 能力差异 |
 | --- | --- | --- |
