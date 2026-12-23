@@ -24,11 +24,13 @@ useHead({
   htmlAttrs: { lang: 'zh-CN' },
 })
 let revision = 0
+let reads = 0
 async function refresh() {
+  reads++
   lastRead = Date.now()
   const current = ++revision
   try {
-    const value = await $fetch<StudioState | null>('/api/studio', { retry: false })
+    const value = await $fetch<StudioState | null>('/api/studio', { retry: false, timeout: 30000 })
     if (current !== revision) return
     if (value?.user?.id !== snapshot.value?.user.id) {
       page.value = 0
@@ -40,6 +42,8 @@ async function refresh() {
     problem.value = ''
   } catch {
     if (current === revision) problem.value = '暂时无法读取工作区。请检查账号状态与服务连接。'
+  } finally {
+    reads--
   }
 }
 let lastRead = 0
@@ -47,7 +51,7 @@ let timer: ReturnType<typeof setInterval>
 onMounted(() => {
   refresh()
   timer = setInterval(() => {
-    if (busy.value || document.hidden || !snapshot.value) return
+    if (reads || busy.value || document.hidden || !snapshot.value) return
     const pending = state.value.tasks.some((t) => ['queued', 'running'].includes(t.status))
     if (pending || Date.now() - lastRead > 15000) refresh()
   }, 2500)
