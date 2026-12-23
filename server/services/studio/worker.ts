@@ -1,5 +1,5 @@
 import { database, transaction } from '../db.js'
-import { generate, mode, provider, deleteVoice } from '../ai/index.js'
+import { generate, mode, provider } from '../ai/index.js'
 import { price } from '../accounts/index.js'
 import { finish, inputs, record } from './tasks.js'
 import { save, erase, loadFile } from './storage.js'
@@ -47,18 +47,21 @@ export async function executeNext(taskId?: string) {
   }, 20000)
   let file: string | undefined
   let coverKey: string | undefined
-  let remote: string | undefined
   try {
     const result = await generate({
       ...input, voice, lyrics: source?.text_content, mime: source?.mime_type,
       audio: source?.storage_key ? await loadFile(source.storage_key) : undefined,
     }, async (job) => {
       await transaction(async (c) => {
-        await c.query("update task_attempts set provider_request_id=$2,dispatch_phase='accepted' where task_id=$1", [id, job])
-        if (input.tool === 'voice.clone') await c.query('update voice_permissions set external_id=$2 where task_id=$1', [id, job])
+        // An acceptance may arrive after a timeout. Preserve the first ID for reconciliation.
+        const accepted = await c.query(`update task_attempts set provider_request_id=$2,dispatch_phase='accepted'
+          where task_id=$1 and provider_request_id is null`, [id, job])
+        if (accepted.rowCount && input.tool === 'voice.clone') {
+          await c.query('update voice_permissions set external_id=$2 where task_id=$1 and external_id is null', [id, job])
+        }
       })
     }, task.job || undefined)
-    remote = result.voice
+    const remote = result.voice
     if (result.audio) file = await save(result.audio)
     const art = input.tool.startsWith('music.') ? sleeve(id) : null
     if (art) coverKey = await save(art)
@@ -82,7 +85,6 @@ export async function executeNext(taskId?: string) {
     if (delivered) {
       file = undefined
       coverKey = undefined
-      remote = undefined
     }
   }
   catch (error) {
@@ -97,8 +99,5 @@ export async function executeNext(taskId?: string) {
     clearInterval(heartbeat)
     if (file) await erase(file)
     if (coverKey) await erase(coverKey)
-    if (remote) await deleteVoice(remote).catch(async () => {
-      await pool.query('update voice_permissions set external_id=$2,revoked_at=now() where task_id=$1', [id, remote])
-    })
   }
 }

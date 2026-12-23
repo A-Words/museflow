@@ -1,4 +1,5 @@
 import { executeNext } from '../services/studio/worker'
+import { cleanupVoice } from '../services/studio/cleanup'
 
 export default defineNitroPlugin((app) => {
   if (!process.env.NUXT_DATABASE_URL) return
@@ -20,5 +21,24 @@ export default defineNitroPlugin((app) => {
     }
   }, 800)
   timer.unref()
-  app.hooks.hook('close', () => clearInterval(timer))
+  // A slow delete must not block the generation queue.
+  let cleaning = false
+  const cleanup = setInterval(async () => {
+    if (cleaning) return
+    cleaning = true
+    try {
+      await cleanupVoice()
+    }
+    catch {
+      console.error('Voice cleanup unavailable. Check database connectivity.')
+    }
+    finally {
+      cleaning = false
+    }
+  }, 15000)
+  cleanup.unref()
+  app.hooks.hook('close', () => {
+    clearInterval(timer)
+    clearInterval(cleanup)
+  })
 })
