@@ -78,10 +78,7 @@ async function submit() {
             type="button"
             class="soft"
             :disabled="busy"
-            @click="
-              signup = !signup
-              error = ''
-            "
+            @click="signup = !signup; error = ''"
           >
             <UIcon :name="signup ? 'i-lucide-arrow-left' : 'i-lucide-user-plus'" />
             {{ signup ? '返回登录' : '注册' }}

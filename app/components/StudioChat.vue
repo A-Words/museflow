@@ -82,10 +82,7 @@ function scrollDown() {
         <h2>{{ state.conversations.find((c) => c.id === conversation)?.title || '新的创作' }}</h2>
         <button
           :disabled="busy"
-          @click="
-            conversation = ''
-            reset()
-          "
+          @click="conversation = ''; reset()"
         >
           <UIcon name="i-lucide-plus" />新会话
         </button>
@@ -109,10 +106,7 @@ function scrollDown() {
             v-for="idea in ['写一首雨夜民谣的歌词', '生成一段轻快的电子音乐', '用温柔的声音朗读晚安']"
             :key="idea"
             class="soft"
-            @click="
-              reset({ prompt: idea })
-              scrollDown()
-            "
+            @click="reset({ prompt: idea }); scrollDown()"
           >
             {{ idea }}
           </button>
@@ -145,10 +139,7 @@ function scrollDown() {
                 {{ Date.parse(m.quote.expiresAt) <= Date.now() ? '报价已过期' : '确认生成' }}
               </button>
               <button
-                @click="
-                  reset({ ...m.quote.input, tool: m.quote.input.tool as Tool })
-                  scrollDown()
-                "
+                @click="reset({ ...m.quote.input, tool: m.quote.input.tool as Tool }); scrollDown()"
               >
                 修改并重新报价
               </button>
@@ -185,11 +176,7 @@ function scrollDown() {
             v-model="tool"
             aria-label="创作工具"
             :disabled="busy"
-            @change="
-              source = ''
-              voice = ''
-              consent = false
-            "
+            @change="source = ''; voice = ''; consent = false"
           >
             <option value="">Agent 自动选择</option>
             <option v-for="t in state.tools" :key="t.tool" :disabled="!t.enabled" :value="t.tool">
@@ -218,10 +205,7 @@ function scrollDown() {
                 type="file"
                 accept=".wav,.mp3,.flac"
                 :disabled="busy"
-                @change="
-                  consent = false
-                  attach($event)
-                "
+                @change="consent = false; attach($event)"
             ></label>
             <label class="line"
               ><input
@@ -275,10 +259,7 @@ function scrollDown() {
           :key="t.tool"
           class="between"
           :disabled="!t.enabled || busy"
-          @click="
-            reset({ prompt, tool: t.tool as Tool })
-            scrollDown()
-          "
+          @click="reset({ prompt, tool: t.tool as Tool }); scrollDown()"
         >
           {{ labels[t.tool] }}<small>{{ t.enabled ? t.amount + ' ' + labels[t.currency] : '已停用' }}</small>
         </button>

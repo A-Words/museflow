@@ -118,10 +118,7 @@ provide(studioKey, {
           v-for="(item, i) in nav.slice(0, state.admin ? 5 : 4)"
           :key="item.label"
           :aria-current="page === i ? 'page' : undefined"
-          @click="
-            page = i
-            selected = ''
-          "
+          @click="page = i; selected = ''"
         >
           <UIcon :name="item.icon" />{{ item.label }}
         </button>
