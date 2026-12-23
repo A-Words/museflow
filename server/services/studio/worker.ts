@@ -3,6 +3,7 @@ import { generate, mode, provider, deleteVoice } from '../ai/index.js'
 import { price } from '../accounts/index.js'
 import { finish, inputs, record } from './tasks.js'
 import { save, erase, loadFile } from './storage.js'
+import { sleeve } from './cover.js'
 import type { Proposal } from '../../../shared/contracts/studio.js'
 
 async function claim(taskId?: string) {
@@ -45,6 +46,7 @@ export async function executeNext(taskId?: string) {
     pool.query("update generation_tasks set updated_at=now() where id=$1 and status='running' and version=$2", [id, version]).catch(() => {})
   }, 20000)
   let file: string | undefined
+  let coverKey: string | undefined
   let remote: string | undefined
   try {
     const result = await generate({
@@ -58,6 +60,8 @@ export async function executeNext(taskId?: string) {
     }, task.job || undefined)
     remote = result.voice
     if (result.audio) file = await save(result.audio)
+    const art = input.tool.startsWith('music.') ? sleeve(id) : null
+    if (art) coverKey = await save(art)
     if (!file && !result.text) throw new Error('Missing result')
     const delivered = await transaction(async (c) => {
       const active = (await c.query("select id from generation_tasks where id=$1 and status='running' and version=$2 for update", [id, version])).rowCount
@@ -65,15 +69,19 @@ export async function executeNext(taskId?: string) {
       await inputs(c, owner, input)
       const kind = remote ? 'voice' : result.text ? 'lyrics' : 'audio'
       const tags = [input.style || input.prompt.match(/民谣|国风|爵士|电子|流行|摇滚/)?.[0] || '原创', input.tool]
-      await c.query(`insert into assets(owner_id,task_id,output_slot,kind,title,storage_key,text_content,mime_type,bytes,tags,source_mode,parent_asset_id,status)
-        values($1,$2,'primary',$3,$4,$5,$6,$7,$8,$9,$10,$11,'ready')`,
-      [owner, id, kind, input.title, file, result.text, result.mime, result.audio?.length, JSON.stringify(tags), mode, input.voiceId || input.sourceId])
+      const cover = art ? (await c.query(`insert into assets(owner_id,task_id,output_slot,kind,title,storage_key,mime_type,bytes,source_mode,status)
+        values($1,$2,'sleeve','cover',$3,$4,'image/svg+xml',$5,$6,'ready') returning id`,
+      [owner, id, input.title + ' · 封面', coverKey, art.length, mode])).rows[0].id : null
+      await c.query(`insert into assets(owner_id,task_id,output_slot,kind,title,storage_key,text_content,mime_type,bytes,tags,source_mode,parent_asset_id,cover_asset_id,status)
+        values($1,$2,'primary',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'ready')`,
+      [owner, id, kind, input.title, file, result.text, result.mime, result.audio?.length, JSON.stringify(tags), mode, input.voiceId || input.sourceId, cover])
       if (remote) await c.query('update voice_permissions set external_id=$2 where task_id=$1', [id, remote])
       await finish(c, id, 'succeeded')
       return true
     })
     if (delivered) {
       file = undefined
+      coverKey = undefined
       remote = undefined
     }
   }
@@ -88,6 +96,7 @@ export async function executeNext(taskId?: string) {
   finally {
     clearInterval(heartbeat)
     if (file) await erase(file)
+    if (coverKey) await erase(coverKey)
     if (remote) await deleteVoice(remote).catch(async () => {
       await pool.query('update voice_permissions set external_id=$2,revoked_at=now() where task_id=$1', [id, remote])
     })

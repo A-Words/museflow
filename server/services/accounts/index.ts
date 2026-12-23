@@ -36,7 +36,7 @@ export function auth() {
   return instance ??= createAuth()
 }
 
-interface Identity { id: string, email: string, name: string, role: string }
+export interface Identity { id: string, email: string, name: string, role: string }
 
 export async function current(event: H3Event): Promise<Identity | null> {
   if (!event.node.req.headers.cookie) return null

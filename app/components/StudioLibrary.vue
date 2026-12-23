@@ -4,6 +4,9 @@ const { state, busy, run, compose, upload } = useStudio()
 const selected = defineModel<string>('selected', { required: true })
 const query = ref('')
 const kind = ref('')
+const status = ref('')
+const style = ref('')
+const styles = computed(() => [...new Set(state.value.assets.map(a => a.tags[0]).filter(Boolean))])
 const date = ref('')
 const favorites = ref(false)
 const detail = computed(() => state.value.assets.find((a) => a.id === selected.value))
@@ -11,6 +14,8 @@ const items = computed(() =>
   state.value.assets.filter(
     (a) =>
       (!kind.value || a.kind === kind.value) &&
+      (!status.value || a.status === status.value) &&
+      (!style.value || a.tags[0] === style.value) &&
       (!favorites.value || a.favorite) &&
       (!date.value || new Date(a.createdAt).toLocaleDateString('sv-SE') === date.value) &&
       [a.title, ...a.tags, a.text].join(' ').toLowerCase().includes(query.value.toLowerCase()),
@@ -119,8 +124,10 @@ async function change(action: 'rename' | 'delete' | 'revoke') {
           ></label>
         </template>
         <p v-else class="danger">{{ labels[detail.status] || detail.status }} · 无法访问此作品</p>
-        <div v-if="detail.status !== 'deletion_pending'">
-          <button class="danger" :disabled="busy" @click="change('delete')">删除</button>
+        <div>
+          <button class="danger" :disabled="busy" @click="change('delete')">
+            {{ detail.status === 'deletion_pending' ? '重试删除' : '删除' }}
+          </button>
         </div>
       </article>
     </template>
@@ -131,6 +138,14 @@ async function change(action: 'rename' | 'delete' | 'revoke') {
         <select v-model="kind" aria-label="素材类型">
           <option value="">全部类型</option>
           <option v-for="(name, key) in kinds" :key="key" :value="key">{{ name }}</option>
+        </select>
+        <select v-model="style" aria-label="创作风格">
+          <option value="">全部风格</option>
+          <option v-for="name in styles" :key="name" :value="name">{{ name }}</option>
+        </select>
+        <select v-model="status" aria-label="作品状态">
+          <option value="">全部状态</option>
+          <option v-for="key in ['ready', 'revoked', 'deletion_pending']" :key="key" :value="key">{{ labels[key] }}</option>
         </select>
         <input v-model="date" type="date" aria-label="创作日期" >
         <label class="line"><input v-model="favorites" type="checkbox" >只看收藏</label>

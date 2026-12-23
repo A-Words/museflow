@@ -41,7 +41,7 @@ const run = async (tool: string, options: object) => {
     if (['queued', 'running'].includes(t.status)) continue
     assert.equal(t.status, 'succeeded', JSON.stringify(t))
     assert.equal(s.wallet.entries.filter(e => e.taskId === t.id && e.kind === 'capture').length, 1)
-    const result = s.assets.find(a => a.taskId === t.id)!
+    const result = s.assets.find(a => a.taskId === t.id && a.kind !== 'cover')!
     assert.ok(result)
     console.log(tool, 'delivered once')
     return { result, conversationId }
@@ -54,6 +54,8 @@ await post({ action: 'personalize', enabled: false })
 assert.equal((await state()).recommendations[0]?.id, start.recommendations[0]?.id)
 const song = await run('music.generate', { conversationId: first.conversationId, prompt: '帮我配乐' })
 const path = 'assets/' + song.result.id
+assert.ok(song.result.coverId)
+assert.equal((await api('assets/' + song.result.coverId, user)).headers.get('content-type')?.split(';')[0], 'image/svg+xml')
 await api(path, other, undefined, 404)
 assert.equal((await (await api(path, user, undefined, 206, 'bytes=0-43')).arrayBuffer()).byteLength, 44)
 const upload = async (kind: string, blob: Blob) => {
