@@ -15,6 +15,13 @@
       "when": 1791356281770,
       "tag": "0001_mf05_review_fixes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797999574776,
+      "tag": "0002_studio",
+      "breakpoints": true
     }
   ]
 }
