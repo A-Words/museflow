@@ -43,10 +43,14 @@ export async function current(event: H3Event): Promise<Identity | null> {
   const session = await auth().api.getSession({ headers: fromNodeHeaders(event.node.req.headers) })
   if (!session) return null
   const { pool } = database()
-  const result = await pool.query<Identity>(`
-    SELECT id,email,name,role FROM users WHERE id=$1 AND status='active'`, [session.user.id])
-  const user = result.rows[0]
-  if (!user) return null
-  await initialize(pool, user.id)
+  const result = await pool.query<Identity & { provisioned: boolean }>(`
+    SELECT id,email,name,role,
+      (SELECT count(*)=2 FROM credit_accounts WHERE owner_id=users.id) AS provisioned
+    FROM users WHERE id=$1 AND status='active'`, [session.user.id])
+  if (!result.rows[0]) return null
+  const { provisioned, ...user } = result.rows[0]
+  // A legacy account may predate the signup hook. Never write on a normal
+  // status poll or audio range request.
+  if (!provisioned) await initialize(pool, user.id)
   return user
 }

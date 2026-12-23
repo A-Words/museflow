@@ -49,6 +49,21 @@ it.skipIf(process.env.RUN_ACCOUNTS_DB !== '1')('serializes conflicting reservati
       VALUES ($1,$2,'account test','creator'),($3,$4,'admin test','admin')`,
     [owner, owner + '@example.test', actor, actor + '@example.test'])
     await Promise.all([initialize(db.pool, owner), initialize(db.pool, owner)])
+    // Exercise real catalog writes without leaving modified defaults behind.
+    await tx(async (c) => {
+      await c.query('SAVEPOINT configuration')
+      const initial = await price(c, 'music.generate')
+      await adminAction(c, actor, { action: 'admin.tool', tool: initial.tool, amount: 37, enabled: false, reason: '试调' })
+      expect(await price(c, initial.tool)).toEqual({ ...initial, amount: 37, enabled: false, version: initial.version + 1 })
+      await adminAction(c, actor, { action: 'admin.grants', creation: 42, voice: 0, reason: '新用户配置' })
+      await initialize(c, actor)
+      expect((await wallet(c, actor)).balances).toEqual([
+        { currency: 'creation', available: 42, held: 0 },
+        { currency: 'voice', available: 0, held: 0 },
+      ])
+      expect((await wallet(c, owner)).balances.every(row => row.available === 100)).toBe(true)
+      await c.query('ROLLBACK TO SAVEPOINT configuration')
+    })
     await tx(async (c) => {
       expect((await wallet(c, owner)).entries).toHaveLength(2)
       const tool = await price(c, 'lyrics.generate')
