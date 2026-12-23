@@ -7,4 +7,3 @@ export default defineEventHandler((event) => {
   setHeader(event, 'Content-Type', 'audio/wav')
   return loop(index)
 })
-

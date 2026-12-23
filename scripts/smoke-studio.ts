@@ -86,4 +86,3 @@ for (const b of after.wallet.balances) {
     - start.tools.filter(t => t.currency === b.currency).reduce((sum, t) => sum + t.amount, 0))
 }
 console.log('Verified billing, recommendations, media isolation, consent, revocation and deletion.')
-

@@ -106,4 +106,3 @@ export async function finish(c: PoolClient, id: string, status: string, error?: 
   if (status !== 'unknown') await settle(c, id, status === 'succeeded')
   await record(c, id, previous, status)
 }
-

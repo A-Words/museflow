@@ -15,4 +15,3 @@ export function sleeve(seed: string) {
     <circle cx="${160 + digest[2]! % 200}" cy="${y}" r="90" fill="#ffecbc"/>
     <g stroke="white" stroke-width="1.4" opacity=".62" fill="none">${curves}</g></svg>`)
 }
-

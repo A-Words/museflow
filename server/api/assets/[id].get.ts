@@ -32,4 +32,3 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'Content-Range', 'bytes ' + start + '-' + end + '/' + bytes.length)
   return bytes.subarray(start, end + 1)
 })
-

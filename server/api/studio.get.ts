@@ -37,4 +37,3 @@ export default defineEventHandler(async (event): Promise<StudioState | null> => 
     }
   })
 })
-

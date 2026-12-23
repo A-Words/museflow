@@ -49,4 +49,3 @@ export function loop(index: number) {
   }
   return b
 }
-

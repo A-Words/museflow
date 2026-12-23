@@ -25,4 +25,3 @@ export function detect(data: Buffer) {
   if (sig === 'fLaC') return 'audio/flac'
   if (sig.startsWith('ID3') || (data[0] === 255 && (data[1]! & 224) === 224)) return 'audio/mpeg'
 }
-

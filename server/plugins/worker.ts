@@ -22,4 +22,3 @@ export default defineNitroPlugin((app) => {
   timer.unref()
   app.hooks.hook('close', () => clearInterval(timer))
 })
-

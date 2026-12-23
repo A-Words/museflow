@@ -23,4 +23,3 @@ export async function asset(c: PoolClient, owner: string, id: string, allowRevok
   check(row && (row.status === 'ready' || allowRevoked), '作品不存在或已失效', 404)
   return row
 }
-

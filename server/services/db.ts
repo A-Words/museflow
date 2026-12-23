@@ -22,4 +22,3 @@ export async function transaction<T>(work: (client: PoolClient) => Promise<T>) {
     c.release()
   }
 }
-
