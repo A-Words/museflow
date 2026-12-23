@@ -21,7 +21,7 @@ export const publicBoundaryRule = {
 
     function allowed(source) {
       if (source === 'zod' || source.startsWith('zod/')) return true
-      if (app && ['vue', 'vue-router', '@nuxt/ui', '@ai-sdk/vue', '#imports', '#components', '#app'].includes(source)) return true
+      if (app && ['vue', 'vue-router', '@nuxt/ui', '#imports', '#components', '#app'].includes(source)) return true
       let target
       if (source.startsWith('.')) target = path.resolve(path.dirname(context.filename), source)
       else if (/^(~\/|@\/)/.test(source)) target = path.resolve(root, 'app', source.slice(2))

@@ -3,15 +3,15 @@ import type {
   ProviderError,
   ProviderErrorCode,
   UnknownReason,
-} from '../../../../shared/contracts/provider/common.js'
-import type { TextGenerateInput, TextResult } from '../../../../shared/contracts/provider/text.js'
-import { textResultSchema, textStreamEventSchema } from '../../../../shared/contracts/provider/text.js'
-import type { TextProviderPort } from '../../../../shared/contracts/provider/ports.js'
+} from '../contracts/common.js'
+import type { TextGenerateInput, TextResult } from '../contracts/text.js'
+import { textResultSchema, textStreamEventSchema } from '../contracts/text.js'
+import type { TextProviderPort } from '../contracts/ports.js'
 import {
   checkAllCapabilities,
   deriveTextRequirements,
   providerError,
-} from '../../../../shared/contracts/provider/routing.js'
+} from '../contracts/routing.js'
 import { createMockScript, type MockScript } from './script.js'
 
 // Text mock. It behaves exactly like a real adapter is expected to behave: it validates the

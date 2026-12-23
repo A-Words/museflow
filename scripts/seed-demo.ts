@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { hashPassword } from 'better-auth/crypto'
 import { createDatabase } from '../server/database/index.js'
-import { account, creditAccounts, creditEntries, providerConfigs, providerDefaults, user } from '../server/database/schema.js'
-import { providerConfigFixtures, providerDefaultFixtures } from '../shared/contracts/provider/fixtures.js'
+import { account, creditAccounts, creditEntries, user } from '../server/database/schema.js'
 
 const url = process.env.NUXT_DATABASE_URL
 const password = process.env.DEMO_PASSWORD
@@ -34,27 +33,8 @@ else {
             heldDelta: 0n, operationKey: 'grant:' + accountId, reason: '演示账户初始赠送' })
         }
       }
-      for (const config of providerConfigFixtures) {
-        await tx.insert(providerConfigs).values({
-          id: config.providerConfigId,
-          providerKey: config.providerKey,
-          version: config.version,
-          kind: config.kind,
-          adapterId: config.adapterId,
-          modelId: config.modelId,
-          baseUrl: config.baseUrl,
-          credentialRef: config.credentialRef,
-          capabilities: config.capabilities,
-          parameterMapping: config.parameterMapping,
-          sourceMode: config.sourceMode,
-          enabled: config.enabled,
-        }).onConflictDoNothing({ target: [providerConfigs.providerKey, providerConfigs.version] })
-      }
-      for (const entry of providerDefaultFixtures) {
-        await tx.insert(providerDefaults).values({ kind: entry.kind, providerConfigId: entry.providerConfigId, version: entry.version }).onConflictDoNothing({ target: providerDefaults.kind })
-      }
     })
-    console.info('Demo seed completed. Existing email accounts, credentials, balances and defaults were not changed.')
+    console.info('Demo seed completed. Existing email accounts, credentials and balances were not changed.')
   }
   catch {
     console.error('Demo seed failed. Apply migrations first; credentials are omitted.')

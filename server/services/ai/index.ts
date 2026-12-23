@@ -15,7 +15,6 @@ export interface Input {
   audio?: Buffer
   mime?: string
   voice?: string
-  sampleUrl?: string
 }
 
 export type SaveJob = (id: string) => Promise<void>

@@ -3,15 +3,15 @@ import type {
   ProviderDefault,
   ProviderKind,
   ProviderSnapshot,
-} from '../../../shared/contracts/provider/common.js'
-import type { ProviderPort } from '../../../shared/contracts/provider/ports.js'
+} from './contracts/common.js'
+import type { ProviderPort } from './contracts/ports.js'
 import {
   resolveSnapshotRoute,
   selectProviderForNewRequest,
   type CapabilityRequirement,
   type NewRequestRoute,
   type SnapshotRoute,
-} from '../../../shared/contracts/provider/routing.js'
+} from './contracts/routing.js'
 import { createMockMusicPort } from './mock/music.js'
 import { createMockScript, type MockScript, type MockScriptOptions } from './mock/script.js'
 import { createMockSpeechPort } from './mock/speech.js'

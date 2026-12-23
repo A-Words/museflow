@@ -3,12 +3,12 @@ import {
   providerCapabilitiesSchema,
   providerConfigSchema,
   providerStatusEventSchema,
-} from '../../../shared/contracts/provider/common.js'
-import { musicCompletedSchema } from '../../../shared/contracts/provider/music.js'
-import { speechCompletedSchema } from '../../../shared/contracts/provider/speech.js'
-import { textResultSchema } from '../../../shared/contracts/provider/text.js'
-import { publishProviderConfig } from '../../../shared/contracts/provider/routing.js'
-import { musicStudioConfig, providerFixtureCapturedAt, textFlexConfig } from '../../../shared/contracts/provider/fixtures.js'
+} from './contracts/common.js'
+import { musicCompletedSchema } from './contracts/music.js'
+import { speechCompletedSchema } from './contracts/speech.js'
+import { textResultSchema } from './contracts/text.js'
+import { publishProviderConfig } from './contracts/routing.js'
+import { musicStudioConfig, providerFixtureCapturedAt, textFlexConfig } from './contracts/fixtures.js'
 
 const textCompleted = {
   outcome: 'completed',
