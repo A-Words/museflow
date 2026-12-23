@@ -77,7 +77,20 @@ export default defineEventHandler(async (event) => {
       if (action === 'revoke') return
       voice = permission?.external_id
       if (permission) {
-        const samples = await c.query(`update assets set deleted_at=now(),status='deleted' where id=$1 and owner_id=$2 and kind='sample' returning storage_key`, [permission.source_id, owner])
+        // Confirmation locks the same sample. Re-read references after acquiring the lock
+        // so concurrent confirmations and deletions cannot race the last reference.
+        await c.query("select id from assets where id=$1 and owner_id=$2 and kind='sample' for update", [permission.source_id, owner])
+        const samples = await c.query(`update assets set deleted_at=now(),status='deleted'
+          where id=$1 and owner_id=$2 and kind='sample' and deleted_at is null
+          and not exists (
+            select 1 from voice_permissions v join generation_tasks t on t.id=v.task_id
+            where v.source_id=$1 and t.id<>$3 and t.tool_name='voice.clone' and (
+              t.status in ('queued','running','unknown') or exists (
+                select 1 from assets a where a.task_id=t.id and a.kind='voice'
+                  and a.deleted_at is null and a.status<>'deletion_pending'
+              )
+            )
+          ) returning storage_key`, [permission.source_id, owner, a.task_id])
         for (const sample of samples.rows) remove.push(sample.storage_key)
       }
     }

@@ -38,7 +38,9 @@ async function change(action: 'rename' | 'delete' | 'revoke') {
   } else if (
     window.confirm(
       action === 'delete'
-        ? '确认删除该素材？此操作不可撤销。'
+        ? a.kind === 'voice'
+          ? '确认删除声音档案？没有其他档案或任务使用的原始样本也将删除，关联音频将无法访问。'
+          : '确认删除该素材？此操作不可撤销。'
         : '确认撤销授权？关联作品将禁止播放、下载和复用。',
     )
   ) {

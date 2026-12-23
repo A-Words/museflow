@@ -70,6 +70,7 @@ assert.equal((await state()).assets.find(a => a.id === song.result.id)?.coverId,
 const sourceId = await upload('sample', await (await api(path + '?download=1', user)).blob())
 await post({ action: 'chat', tool: 'voice.clone', prompt, sourceId }, 400)
 const voiceId = (await run('voice.clone', { tool: 'voice.clone', sourceId, consent: true })).result.id
+const shared = (await run('voice.clone', { tool: 'voice.clone', sourceId, consent: true })).result.id
 const spoken = await run('speech.synthesize', { tool: 'speech.synthesize', voiceId })
 const cover = await run('music.cover', { tool: 'music.cover', sourceId: spoken.result.id, consent: true })
 await post({ action: 'revoke', id: voiceId })
@@ -78,11 +79,14 @@ for (const id of [voiceId, spoken.result.id, cover.result.id]) {
 }
 await post({ action: 'chat', tool: 'speech.synthesize', prompt, voiceId }, 404)
 await post({ action: 'delete', id: voiceId })
+await api('assets/' + sourceId, user)
+await api('assets/' + shared, user)
+await post({ action: 'delete', id: shared })
 const after = await state()
 assert.ok(!after.assets.some(a => a.id === sourceId || a.id === voiceId))
 for (const b of after.wallet.balances) {
   assert.equal(b.held, 0)
   assert.equal(b.available, start.wallet.balances.find(x => x.currency === b.currency)!.available
-    - start.tools.filter(t => t.currency === b.currency).reduce((sum, t) => sum + t.amount, 0))
+    - start.tools.filter(t => t.currency === b.currency).reduce((sum, t) => sum + t.amount * (t.tool === 'voice.clone' ? 2 : 1), 0))
 }
 console.log('Verified billing, recommendations, media isolation, consent, revocation and deletion.')
