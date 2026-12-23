@@ -1,5 +1,7 @@
 # Provider 端口契约
 
+> **当前实现** 原有契约样例保留用于兼容测试。工作区运行时使用 [AI 适配器](../server/services/ai/index.ts)，配置见 [联调说明](AI_SETUP.md)。 运行和验收以[交付说明](STUDIO.md)为准。下文保留原设计基线与评审记录。
+
 状态：契约与 Mock 样例已实现，真实适配器尚未接入。本文细化 [接口契约](API_CONTRACT.md#provider-内部契约) 的 Provider 章节，作为 MF-03 的交付物；文中所有样例均为 Mock，不表示任何商业供应商已验证。
 
 | 交付位置 | 内容 |

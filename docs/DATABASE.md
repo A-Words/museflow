@@ -1,5 +1,7 @@
 # 数据库基线与迁移
 
+> **当前实现** 迁移 0002 在 21 张基线表上增加 studio_settings、favorites 和 voice_permissions，初始化五项工具及价格。 运行和验收以[交付说明](STUDIO.md)为准。下文保留原设计基线与评审记录。
+
 MF-05 使用 PostgreSQL 17、Drizzle ORM 0.45.3 和 Drizzle Kit 0.31.11。物理定义在 `server/database/schema.ts`，已评审的 SQL 与快照在 `server/database/migrations/`。认证表、创作会话与消息、Provider 配置、报价任务、作品、积分账户与流水以及幂等和审计基础表共 21 张。P1 的声音授权、个性化推荐等表留给相应 Issue 新增迁移。
 
 ## 初始化与升级
