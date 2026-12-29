@@ -27,6 +27,7 @@ export interface Task { id: string, ownerId: string, conversationId: string, too
 export interface StudioState {
   user: { id: string, email: string, name: string, role: string }
   mode: string
+  audioRouting?: { music: string, cover: string, clone: string, targetSample: boolean }
   personalized: boolean
   tools: Price[]
   conversations: { id: string, title: string }[]

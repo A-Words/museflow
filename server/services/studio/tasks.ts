@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { tools, type Proposal } from '../../../shared/contracts/studio.js'
 import { database, transaction } from '../db.js'
 import { hold, price, settle } from '../accounts/index.js'
-import { mode, plan, provider } from '../ai/index.js'
+import { mode, plan, provider, route } from '../ai/index.js'
 import { asset, check } from './common.js'
 
 const Chat = z.object({
@@ -26,14 +26,26 @@ export async function inputs(c: PoolClient, owner: string, input: Proposal) {
   }
   else if (source) check(source.kind === 'lyrics' && input.tool === 'music.generate', '请为配乐选择歌词')
   let voice: string | undefined
-  if (input.voiceId) {
+  let reference
+  const target = route(input.tool, input.voiceId)
+  if (target.reference === 'sample') {
+    check(input.voiceId, '请选择已授权的目标音色录音')
+    reference = await asset(c, owner, input.voiceId)
+    check(reference.kind === 'sample', '目标音色需要录音样本')
+  }
+  else if (input.voiceId) {
     const a = await asset(c, owner, input.voiceId)
     check(input.tool === 'speech.synthesize' && a.kind === 'voice' && a.source_mode === mode, '此工具无法使用该音色')
-    voice = (await c.query(`select v.external_id from voice_permissions v join generation_tasks t on t.id=v.task_id
-      where v.task_id=$1 and revoked_at is null and t.provider_snapshot->>'name'=$2`, [a.task_id, provider(input.tool)])).rows[0]?.external_id
+    const permission = (await c.query(`select v.external_id,v.source_id from voice_permissions v join generation_tasks t on t.id=v.task_id
+      where v.task_id=$1 and revoked_at is null and t.provider_snapshot->>'name'=$2`, [a.task_id, target.name])).rows[0]
+    voice = permission?.external_id
     check(voice, '音色已失效或服务不匹配')
+    if (target.reference === 'profile') {
+      reference = await asset(c, owner, permission.source_id)
+      check(reference.kind === 'sample', '音色样本已失效')
+    }
   }
-  return { source, voice }
+  return { source, voice, reference }
 }
 
 export async function propose(owner: string, body: unknown) {
@@ -46,8 +58,7 @@ export async function propose(owner: string, body: unknown) {
     : await plan(prompt, history).catch(() => { throw createError({ statusCode: 502, data: { message: '未能获取创作建议，请检查模型配置' } }) })
   const input: Proposal = { ...suggestion, ...args, style: style || suggestion.style }
   if (mode === 'real') {
-    const keys = input.tool === 'music.cover' ? ['KITS_API_KEY', 'KITS_VOICE_ID']
-      : input.tool === 'music.generate' ? ['FAL_KEY'] : ['DASHSCOPE_API_KEY']
+    const { keys } = route(input.tool, input.voiceId)
     check(keys.every(key => process.env[key]?.trim()), '该工具尚未配置真实服务，请联系管理员', 503)
   }
 
@@ -66,7 +77,7 @@ export async function propose(owner: string, body: unknown) {
       values($1,$2,$3,$4,$5,'proposed') returning id`, [owner, id, input.tool, input, hash])).rows[0].id
     const quote = (await c.query(`insert into quotes(owner_id,tool_call_id,input_hash,input_snapshot,provider_snapshot,capability_snapshot,price_version,currency,amount,expires_at)
       values($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '15 minutes') returning id`,
-    [owner, call, hash, input, { name: provider(input.tool), mode }, p, p.version, p.currency, p.amount])).rows[0].id
+    [owner, call, hash, input, { name: provider(input.tool, input.voiceId), mode }, p, p.version, p.currency, p.amount])).rows[0].id
     await c.query(`insert into messages(owner_id,conversation_id,role,parts,metadata,status,request_id) values
       ($1,$2,'user',$3,null,'complete',$4),($1,$2,'assistant',$5,$6,'complete',$4)`,
     [owner, id, { text: prompt }, call, { text: '已准备好「' + input.title + '」，请核对参数和积分。' }, { quote }])
@@ -81,7 +92,7 @@ export async function confirm(c: PoolClient, owner: string, id: string) {
   if ((await c.query('select id from generation_tasks where quote_id=$1', [id])).rowCount) return
   const p = await price(c, q.tool_name)
   check(q.expires_at > new Date() && p.enabled && p.version === q.price_version
-    && q.provider_snapshot.mode === mode && q.provider_snapshot.name === provider(q.tool_name), '报价已失效，请重新提交', 409)
+    && q.provider_snapshot.mode === mode && q.provider_snapshot.name === provider(q.tool_name, q.input_snapshot.voiceId), '报价已失效，请重新提交', 409)
   await inputs(c, owner, q.input_snapshot)
   const task = (await c.query(`insert into generation_tasks(owner_id,conversation_id,tool_call_id,quote_id,tool_name,status,source_mode,input_snapshot,provider_snapshot,entitlement_snapshot)
     values($1,$2,$3,$4,$5,'queued',$6,$7,$8,$9) returning id`, [owner, q.conversation_id, q.tool_call_id, id, q.tool_name, mode, q.input_snapshot, q.provider_snapshot, p])).rows[0].id

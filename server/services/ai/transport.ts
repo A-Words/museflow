@@ -47,23 +47,27 @@ export async function download(link: string, allowed: string[]) {
     if (url.protocol !== 'https:' || url.port || !allowed.some(host => url.hostname === host || url.hostname.endsWith('.' + host)))
       throw new Error('未授权下载域名')
     const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60000) })
-    if (!response.ok || !response.body) throw new Error('下载失败')
-    const chunks: Buffer[] = []
-    let size = 0
-    const reader = response.body.getReader()
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      size += value.length
-      if (size > 100 * 1024 * 1024) {
-        await reader.cancel()
-        throw new Error('音频过大')
-      }
-      chunks.push(Buffer.from(value))
-    }
-    return audioFile(Buffer.concat(chunks))
+    return await readAudio(response)
   }
   catch {
     throw unknownResult()
   }
+}
+
+export async function readAudio(response: Response) {
+  if (!response.ok || !response.body) throw new Error('下载失败')
+  const chunks: Buffer[] = []
+  let size = 0
+  const reader = response.body.getReader()
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > 100 * 1024 * 1024) {
+      await reader.cancel()
+      throw new Error('音频过大')
+    }
+    chunks.push(Buffer.from(value))
+  }
+  return audioFile(Buffer.concat(chunks))
 }

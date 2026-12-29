@@ -16,6 +16,7 @@ async function service(mode: 'mock' | 'real' = 'real') {
 beforeEach(() => {
   vi.resetModules()
   vi.stubGlobal('fetch', network.mockReset())
+  vi.stubEnv('LLM_BASE_URL', '')
   vi.stubEnv('DASHSCOPE_API_KEY', 'test')
   vi.stubEnv('FAL_KEY', 'test')
   vi.stubEnv('KITS_API_KEY', 'test')
@@ -80,6 +81,23 @@ describe('studio adapters', () => {
     }))
     expect(await plan(prompt, [])).toEqual(proposal)
     expect(network).toHaveBeenCalledTimes(1)
+  })
+  it('uses the compatible endpoint for lyrics without DashScope options', async () => {
+    vi.stubEnv('LLM_BASE_URL', 'http://127.0.0.1:8317/v1/')
+    vi.stubEnv('LLM_API_KEY', 'test-local')
+    vi.stubEnv('LLM_MODEL', 'test-model')
+    vi.stubEnv('DASHSCOPE_API_KEY', '')
+    const { generate, route } = await service()
+    expect(route('lyrics.generate').keys).toEqual(['LLM_API_KEY'])
+    network.mockResolvedValueOnce(Response.json({
+      id: 'chat-test', object: 'chat.completion', created: 1234567, model: 'test-model',
+      choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: '春雨' } }],
+    }))
+    expect(await generate({ ...source, tool: 'lyrics.generate' }, vi.fn())).toEqual({ text: '春雨' })
+    expect(network.mock.calls[0]?.[0]).toBe('http://127.0.0.1:8317/v1/chat/completions')
+    const body = JSON.parse(String(network.mock.calls[0]?.[1]?.body))
+    expect(body.model).toBe('test-model')
+    expect(body).not.toHaveProperty('enable_thinking')
   })
   it('stores a fal job before polling and resumes without resubmission', async () => {
     const { generate } = await service()

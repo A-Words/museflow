@@ -29,6 +29,7 @@ const sources = computed(() =>
   ),
 )
 const voices = computed(() => state.value.assets.filter((a) => a.kind === 'voice' && a.status === 'ready'))
+const samples = computed(() => state.value.assets.filter(a => a.kind === 'sample' && a.status === 'ready'))
 const restricted = computed(() => tool.value === 'music.cover' || tool.value === 'voice.clone')
 const active = computed(() => state.value.tools.find((t) => t.tool === tool.value))
 function reset(input: typeof props.draft = {}) {
@@ -64,10 +65,11 @@ async function send() {
   )
     reset()
 }
-async function attach(e: Event) {
+async function attach(e: Event, target = false) {
   const field = e.target as HTMLInputElement
   const file = field.files?.[0]
-  if (file) source.value = (await upload(file, tool.value === 'music.cover' ? 'audio' : 'sample')) ?? ''
+  if (file && target) voice.value = (await upload(file, 'sample')) ?? ''
+  else if (file) source.value = (await upload(file, tool.value === 'music.cover' ? 'audio' : 'sample')) ?? ''
   field.value = ''
 }
 function scrollDown() {
@@ -157,6 +159,7 @@ function scrollDown() {
                 取消任务
               </button>
             </div>
+            <p v-if="t.error === 'PROVIDER_UNREACHABLE'">未能连接音频服务，积分已退回。请检查服务端网络后重试。</p>
             <p v-if="t.status === 'unknown'">积分暂时冻结，请等待管理员核对，避免重复提交。</p>
             <div v-for="a in state.assets.filter((a) => a.taskId === t.id)" :key="a.id" class="stack">
               <div v-if="a.status === 'ready'">
@@ -207,13 +210,25 @@ function scrollDown() {
                 :disabled="busy"
                 @change="consent = false; attach($event)"
             ></label>
+            <template v-if="tool === 'music.cover' && state.audioRouting?.targetSample">
+              <label>目标音色录音
+                <select v-model="voice" required @change="consent = false">
+                  <option value="">请选择已授权的录音</option>
+                  <option v-for="s in samples" :key="s.id" :value="s.id">{{ s.title }}</option>
+                </select>
+              </label>
+              <label>或上传目标音色录音
+                <input type="file" accept=".wav,.mp3,.flac" :disabled="busy" @change="consent = false; attach($event, true)">
+              </label>
+              <small>请使用干净的原唱人声轨。Seed-VC 只转换人声，不自动分离或混入伴奏。</small>
+            </template>
             <label class="line"
               ><input
                 v-model="consent"
                 type="checkbox"
                 required
               >我确认拥有素材使用权及声音本人授权，同意将其用于{{ labels[tool] }}并在真实模式下发送给{{
-                tool === 'music.cover' ? '境外 Kits AI' : '阿里云'
+                tool === 'music.cover' ? state.audioRouting?.cover : state.audioRouting?.clone
               }}。</label
             >
           </template>
@@ -230,7 +245,7 @@ function scrollDown() {
           <small>{{
             state.mode === 'mock'
               ? '模拟 AI 仅生成示例内容，使用站内积分。'
-              : '真实模式下，配乐歌词和风格会发送至境外 fal。'
+              : `生成音乐时，歌词和风格会发送至${state.audioRouting?.music ?? '所选音乐服务商'}。`
           }}</small>
           <UButton
             type="submit"

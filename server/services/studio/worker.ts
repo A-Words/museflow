@@ -25,7 +25,7 @@ async function claim(taskId?: string) {
     const refs = await inputs(c, owner, input).catch((e) => {
       if (!e.statusCode) throw e
     })
-    if (!active || !refs || !(await price(c, tool)).enabled || task.provider_snapshot.name !== provider(tool)) {
+    if (!active || !refs || !(await price(c, tool)).enabled || task.provider_snapshot.name !== provider(tool, input.voiceId)) {
       await finish(c, id, 'cancelled', 'PERMISSION_CHANGED')
       return
     }
@@ -40,7 +40,7 @@ async function claim(taskId?: string) {
 export async function executeNext(taskId?: string) {
   const task = await claim(taskId)
   if (!task) return
-  const { id, owner, input, refs: { source, voice }, version } = task
+  const { id, owner, input, refs: { source, voice, reference }, version } = task
   const pool = database().pool
   const heartbeat = setInterval(() => {
     pool.query("update generation_tasks set updated_at=now() where id=$1 and status='running' and version=$2", [id, version]).catch(() => {})
@@ -49,6 +49,7 @@ export async function executeNext(taskId?: string) {
   let coverKey: string | undefined
   try {
     const result = await generate({
+      reference: reference ? { audio: await loadFile(reference.storage_key), mime: reference.mime_type } : undefined,
       ...input, voice, lyrics: source?.text_content, mime: source?.mime_type,
       audio: source?.storage_key ? await loadFile(source.storage_key) : undefined,
     }, async (job) => {
@@ -77,7 +78,7 @@ export async function executeNext(taskId?: string) {
       [owner, id, input.title + ' · 封面', coverKey, art.length, mode])).rows[0].id : null
       await c.query(`insert into assets(owner_id,task_id,output_slot,kind,title,storage_key,text_content,mime_type,bytes,tags,source_mode,parent_asset_id,cover_asset_id,status)
         values($1,$2,'primary',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'ready')`,
-      [owner, id, kind, input.title, file, result.text, result.mime, result.audio?.length, JSON.stringify(tags), mode, input.voiceId || input.sourceId, cover])
+      [owner, id, kind, input.title, file, result.text, result.mime, result.audio?.length, JSON.stringify(tags), mode, input.sourceId || input.voiceId, cover])
       if (remote) await c.query('update voice_permissions set external_id=$2 where task_id=$1', [id, remote])
       await finish(c, id, 'succeeded')
       return true
@@ -88,10 +89,12 @@ export async function executeNext(taskId?: string) {
     }
   }
   catch (error) {
-    const unknown = (error as { unknownOutcome?: boolean }).unknownOutcome
+    const { unknownOutcome: unknown, connectionFailed } = (error ?? {}) as { unknownOutcome?: boolean, connectionFailed?: boolean }
+    const code = unknown ? 'PROVIDER_UNKNOWN' : connectionFailed ? 'PROVIDER_UNREACHABLE' : 'GENERATION_FAILED'
+    console.warn('[studio]', id, input.tool, code)
     await transaction(async (c) => {
       if ((await c.query('select id from generation_tasks where id=$1 and version=$2 for update', [id, version])).rowCount) {
-        await finish(c, id, unknown ? 'unknown' : 'failed', unknown ? 'PROVIDER_UNKNOWN' : 'GENERATION_FAILED')
+        await finish(c, id, unknown ? 'unknown' : 'failed', code)
       }
     })
   }

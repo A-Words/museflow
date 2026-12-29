@@ -1,7 +1,7 @@
 import type { StudioState, Asset } from '../../shared/contracts/studio'
 import { transaction } from '../services/db'
 import { current, prices, wallet, adminState } from '../services/accounts'
-import { mode } from '../services/ai'
+import { mode, route } from '../services/ai'
 import { recommend } from '../services/studio/library'
 
 const tasks = (admin = false) => `select id, owner_id "ownerId", conversation_id "conversationId", tool_name tool,
@@ -26,6 +26,11 @@ export default defineEventHandler(async (event): Promise<StudioState | null> => 
     const listed = await prices(c)
 
     return {
+      audioRouting: {
+        music: route('music.generate').label,
+        cover: route('music.cover').label, clone: route('voice.clone').label,
+        targetSample: route('music.cover').reference === 'sample',
+      },
       user, mode, personalized, tools: listed, assets, messages: messages as StudioState['messages'],
       conversations: await rows('select id,title from conversations where owner_id=$1 order by updated_at desc') as StudioState['conversations'],
       tasks: await rows(tasks() + ' where owner_id=$1 order by created_at desc') as StudioState['tasks'],
