@@ -23,7 +23,7 @@ OPENROUTER_CLONE_MODEL=fish-audio/s3-pro:free
 HF_TOKEN=
 ```
 
-手动选择工具可直接测试音频。密钥仅放服务端。不要把生产录音或未经同意的素材传入第三方社区空间。
+手动选择工具可直接测试音频，Agent 自动选择和写词共用文本模型。设置 LLM_BASE_URL（例如 http://127.0.0.1:8317/v1）、LLM_API_KEY 和 LLM_MODEL 即可使用支持指定工具调用的 OpenAI 兼容接口。留空 LLM_BASE_URL 时沿用百炼。密钥仅放服务端。不要把生产录音或未经同意的素材传入第三方社区空间。
 
 | 功能 | 可选服务商 | 验收步骤 |
 | --- | --- | --- |

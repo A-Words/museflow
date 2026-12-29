@@ -22,11 +22,15 @@ export type SaveJob = (id: string) => Promise<void>
 export interface Result { text?: string, audio?: Buffer, mime?: string, voice?: string }
 
 export const mode = z.enum(['mock', 'real']).parse(process.env.MUSEFLOW_MODE || 'mock')
+const baseURL = process.env.LLM_BASE_URL?.trim().replace(/\/+$/, '')
 const qwen = process.env.DASHSCOPE_TEXT_MODEL || 'qwen-plus'
 
 export function route(name: string, voiceId?: string) {
   const tool = z.enum(tools).parse(name)
   if (mode === 'mock') return { name: 'mock', keys: [], label: '本地模拟', reference: undefined }
+  if (tool === 'lyrics.generate' && baseURL) {
+    return { name: 'openai-compatible/' + setting('LLM_MODEL'), keys: ['LLM_API_KEY'], label: '自定义 LLM', reference: undefined }
+  }
   if (tool === 'lyrics.generate') return { name: qwen, keys: ['DASHSCOPE_API_KEY'], label: '阿里云', reference: undefined }
   return adapter(tool, !!voiceId)
 }
@@ -34,6 +38,12 @@ export function route(name: string, voiceId?: string) {
 export const provider = (name: string, voiceId?: string) => route(name, voiceId).name
 
 function model() {
+  if (baseURL) {
+    return createOpenAICompatible({
+      name: 'openai-compatible', baseURL, apiKey: setting('LLM_API_KEY'),
+      fetch: (url, options) => fetch(url, { ...options, redirect: 'error' }),
+    })(setting('LLM_MODEL'))
+  }
   return createOpenAICompatible({
     name: 'dashscope',
     transformRequestBody: body => ({ ...body, enable_thinking: false }),
@@ -59,7 +69,7 @@ export async function plan(prompt: string, history: string[]) {
     toolChoice: { type: 'tool', toolName: 'propose' },
     maxRetries: 0,
     abortSignal: AbortSignal.timeout(45000),
-  }).catch(() => { throw new Error('无法获取 AI 创作建议，请检查百炼配置') })
+  }).catch(() => { throw new Error('无法获取 AI 创作建议，请检查文本模型配置') })
   const parsed = proposal.safeParse(result.toolCalls[0]?.input)
   if (!parsed.success) throw new Error('模型未返回有效的创作建议')
   return parsed.data
@@ -77,7 +87,7 @@ export async function generate(input: Input, onJob: SaveJob, jobId?: string): Pr
         abortSignal: AbortSignal.timeout(90000),
       }).catch((error: unknown) => {
         if (APICallError.isInstance(error) && error.statusCode && error.statusCode < 500 && error.statusCode !== 408)
-          throw new Error('百炼拒绝了歌词请求')
+          throw new Error('文本模型拒绝了歌词请求')
         throw unknownResult()
       })
       return { text: z.string().trim().min(1).max(3500).parse(result.text) }
