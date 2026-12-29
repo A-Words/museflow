@@ -8,6 +8,8 @@
 
 ## 使用 OpenRouter 和 Hugging Face
 
+pnpm dev 和 pnpm start 会使用启动进程的 HTTP_PROXY、HTTPS_PROXY 和 NO_PROXY。使用本机代理时，请在启动前将 NO_PROXY 设为 localhost,127.0.0.1,::1，确保本地文本接口直连。修改代理环境变量后重启服务。未设置代理时默认直连。
+
 将下面的变量合并到服务端 .env，保留数据库、登录和存储配置，填好密钥后重启 pnpm dev。生产环境需要先重新构建。新模板预选这组音频适配器，已有部署未设置选择项时仍使用 fal、百炼和 Kits。mock 模式忽略所有外部路由。
 
 ```dotenv

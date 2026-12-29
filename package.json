@@ -9,9 +9,9 @@
   },
   "scripts": {
     "postinstall": "nuxt prepare",
-    "dev": "nuxt dev --host 127.0.0.1",
+    "dev": "node --use-env-proxy node_modules/nuxt/bin/nuxt.mjs dev --host 127.0.0.1",
     "build": "nuxt build",
-    "start": "node --env-file-if-exists=.env .output/server/index.mjs",
+    "start": "node --use-env-proxy --env-file-if-exists=.env .output/server/index.mjs",
     "typecheck": "nuxt prepare && nuxt typecheck && tsc -p tsconfig.tests.json",
     "lint": "nuxt prepare && eslint .",
     "test": "nuxt prepare && vitest run --config vitest.config.ts && vitest run --config vitest.nuxt.config.ts",
