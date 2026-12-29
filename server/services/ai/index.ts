@@ -3,11 +3,12 @@ import { APICallError, generateText, tool } from 'ai'
 import { z } from 'zod'
 import { tools } from '../../../shared/contracts/studio.js'
 import { localPlan, localResult } from './mock.js'
-import { cover, song } from './music.js'
-import { clone, removeVoice, speak, speechModel } from './speech.js'
+import { adapter, discardVoice } from './adapters.js'
 import { dashHost, setting, unknownResult } from './transport.js'
 
+export interface Reference { audio: Buffer, mime: string }
 export interface Input {
+  reference?: Reference
   tool: string
   prompt: string
   style: string
@@ -18,21 +19,19 @@ export interface Input {
 }
 
 export type SaveJob = (id: string) => Promise<void>
-interface Result { text?: string, audio?: Buffer, mime?: string, voice?: string }
+export interface Result { text?: string, audio?: Buffer, mime?: string, voice?: string }
 
 export const mode = z.enum(['mock', 'real']).parse(process.env.MUSEFLOW_MODE || 'mock')
 const qwen = process.env.DASHSCOPE_TEXT_MODEL || 'qwen-plus'
 
-export function provider(name: string) {
-  if (mode === 'mock') return 'mock'
-  switch (name) {
-    case 'music.generate': return 'fal-ai/minimax-music/v2.6'
-    case 'music.cover': return 'kits/' + (process.env.KITS_VOICE_ID || 'unconfigured')
-    case 'speech.synthesize':
-    case 'voice.clone': return speechModel
-    default: return qwen
-  }
+export function route(name: string, voiceId?: string) {
+  const tool = z.enum(tools).parse(name)
+  if (mode === 'mock') return { name: 'mock', keys: [], label: '本地模拟', reference: undefined }
+  if (tool === 'lyrics.generate') return { name: qwen, keys: ['DASHSCOPE_API_KEY'], label: '阿里云', reference: undefined }
+  return adapter(tool, !!voiceId)
 }
+
+export const provider = (name: string, voiceId?: string) => route(name, voiceId).name
 
 function model() {
   return createOpenAICompatible({
@@ -67,9 +66,9 @@ export async function plan(prompt: string, history: string[]) {
 }
 
 export async function generate(input: Input, onJob: SaveJob, jobId?: string): Promise<Result> {
-  z.enum(tools).parse(input.tool)
+  const toolName = z.enum(tools).parse(input.tool)
   if (mode === 'mock') return localResult(input)
-  switch (input.tool) {
+  switch (toolName) {
     case 'lyrics.generate': {
       const result = await generateText({
         model: model(), maxRetries: 0,
@@ -83,16 +82,12 @@ export async function generate(input: Input, onJob: SaveJob, jobId?: string): Pr
       })
       return { text: z.string().trim().min(1).max(3500).parse(result.text) }
     }
-    case 'music.generate': return song(input, onJob, jobId)
-    case 'music.cover': return cover(input, onJob, jobId)
-    case 'speech.synthesize': return speak(input.prompt, input.voice)
-    case 'voice.clone': return clone(input, onJob, jobId)
-    default: throw new Error('不支持此工具')
+    default: return adapter(toolName, !!input.voice).run(input, onJob, jobId)
   }
 }
 
 export async function deleteVoice(voice: string) {
   if (mode === 'mock' && voice.startsWith('mock-')) return
   if (mode !== 'real' || voice.startsWith('mock-')) throw new Error('音色所属服务与运行模式不一致')
-  await removeVoice(voice)
+  await discardVoice(voice)
 }
